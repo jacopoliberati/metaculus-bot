@@ -3,8 +3,12 @@ name: Backtest calibrazione
 on:
   workflow_dispatch:
     inputs:
+      source:
+        description: "Fonte: manifold oppure metaculus"
+        required: true
+        default: "manifold"
       tournament:
-        description: "ID torneo (33022 = Summer FutureEval 2026, 33121 = Fall 2026)"
+        description: "Solo per metaculus: ID torneo (33022 = Summer FutureEval 2026)"
         required: true
         default: "33022"
       max_questions:
@@ -37,7 +41,7 @@ jobs:
         run: uv sync --locked
       - name: Run backtest
         run: |
-          uv run python backtest.py --tournament "${{ inputs.tournament }}" --max-questions "${{ inputs.max_questions }}" --csv "backtest/results_${{ inputs.tournament }}.csv"
+          uv run python backtest.py --source "${{ inputs.source }}" --tournament "${{ inputs.tournament }}" --max-questions "${{ inputs.max_questions }}" --csv "backtest/results_${{ inputs.source }}.csv"
         env:
           METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
