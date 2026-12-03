@@ -81,13 +81,55 @@ def _google_news_rss(query: str, max_items: int = 8) -> list:
     return out
 
 
-class FallbackLlm(GeneralLlm):
-    """Prova il modello principale; se fallisce (per esempio quota gratuita esaurita,
-    errore 429) ripiega sul modello leggero, che ha una quota giornaliera molto piu' ampia."""
+import time as _time
 
-    def __init__(self, primary: str, backup: str, **kwargs):
-        super().__init__(model=primary, **kwargs)
-        self._backup_llm = GeneralLlm(model=backup, **kwargs)
+
+class RateLimitedLlm(GeneralLlm):
+    """GeneralLlm con un tetto di richieste al minuto per modello (livello gratuito di Gemini)
+    e attesa automatica quando arriva un 429 "al minuto". Sui limiti giornalieri non ritenta."""
+
+    _calls: dict = {}
+    _locks: dict = {}
+
+    def __init__(self, model: str, rpm: int = 12, **kwargs):
+        super().__init__(model=model, **kwargs)
+        self._rpm = rpm
+
+    async def _wait_slot(self) -> None:
+        key = (id(asyncio.get_running_loop()), self.model)
+        lock = RateLimitedLlm._locks.setdefault(key, asyncio.Lock())
+        async with lock:
+            while True:
+                now = _time.monotonic()
+                calls = [t for t in RateLimitedLlm._calls.get(key, []) if now - t < 60]
+                if len(calls) < self._rpm:
+                    calls.append(now)
+                    RateLimitedLlm._calls[key] = calls
+                    return
+                await asyncio.sleep(60 - (now - calls[0]) + 0.5)
+
+    async def invoke(self, prompt, system_prompt=None) -> str:
+        for attempt in range(4):
+            await self._wait_slot()
+            try:
+                return await super().invoke(prompt, system_prompt=system_prompt)
+            except Exception as e:
+                msg = str(e)
+                per_minute = ("429" in msg or "RateLimit" in msg) and "PerDay" not in msg
+                if not per_minute or attempt == 3:
+                    raise
+                logger.warning("Limite al minuto su %s: attendo 60 s e riprovo", self.model)
+                await asyncio.sleep(60)
+        raise RuntimeError("non raggiungibile")
+
+
+class FallbackLlm(RateLimitedLlm):
+    """Prova il modello principale; se fallisce (per esempio quota giornaliera gratuita esaurita)
+    ripiega sul modello leggero, che ha una quota giornaliera molto piu' ampia."""
+
+    def __init__(self, primary: str, backup: str, rpm_primary: int = 4, rpm_backup: int = 12, **kwargs):
+        super().__init__(primary, rpm=rpm_primary, **kwargs)
+        self._backup_llm = RateLimitedLlm(backup, rpm=rpm_backup, **kwargs)
 
     async def invoke(self, prompt, system_prompt=None) -> str:
         try:
@@ -805,9 +847,9 @@ if __name__ == "__main__":
                 timeout=120,
                 allowed_tries=1,
             ),
-            "summarizer": GeneralLlm(model=GEMINI_LITE_MODEL, temperature=0, timeout=90, allowed_tries=2),
+            "summarizer": RateLimitedLlm(GEMINI_LITE_MODEL, rpm=12, temperature=0, timeout=90, allowed_tries=1),
             "researcher": "asknews/news-summaries",
-            "parser": GeneralLlm(model=GEMINI_LITE_MODEL, temperature=0, timeout=90, allowed_tries=2),
+            "parser": RateLimitedLlm(GEMINI_LITE_MODEL, rpm=12, temperature=0, timeout=90, allowed_tries=1),
         },
     )
 
