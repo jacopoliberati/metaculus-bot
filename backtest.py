@@ -32,7 +32,7 @@ logger = logging.getLogger("backtest")
 FIELDS = [
     "post_id", "tournament", "open_time", "close_time", "scheduled_resolution_time",
     "n_news", "p1", "p2", "p_mean", "outcome", "model", "prompt_version", "error",
-    "p_groq", "p_openrouter", "p_mistral",
+    "p_groq", "p_openrouter", "p_qwen",
 ]
 # Modelli gratuiti aggiuntivi per l'insieme (una previsione ciascuno; anche l'estrazione
 # della probabilita' la fa lo stesso modello, per non consumare quota Gemini).
@@ -40,7 +40,8 @@ ENSEMBLE = [
     ("groq", os.getenv("GROQ_MODEL") or "groq/openai/gpt-oss-120b", "GROQ_API_KEY", 20),
     ("openrouter", os.getenv("OPENROUTER_MODEL") or "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
      "OPENROUTER_API_KEY", 10),
-    ("mistral", os.getenv("MISTRAL_MODEL") or "mistral/mistral-small-latest", "MISTRAL_API_KEY", 20),
+    # Mistral non ha piu' un piano API gratuito: al suo posto Qwen, sempre gratis su Groq.
+    ("qwen", os.getenv("QWEN_MODEL") or "groq/qwen/qwen3.8-27b", "GROQ_API_KEY", 20),
 ]
 DAILY_LIMIT = ("perday", "per day", "per-day", "daily", "free-models-per-day", "quota")
 # Errori permanenti (chiave errata, modello inesistente, piano non attivo): il modello viene
@@ -233,7 +234,7 @@ async def run(args):
                 "scheduled_resolution_time": iso(q.scheduled_resolution_time),
                 "outcome": outcome, "model": model, "prompt_version": PROMPT_VERSION,
                 "n_news": 0, "p1": "", "p2": "", "p_mean": "", "error": "",
-                "p_groq": "", "p_openrouter": "", "p_mistral": "",
+                "p_groq": "", "p_openrouter": "", "p_qwen": "",
             }
             try:
                 research = await bot._free_news_research(q)
@@ -278,9 +279,9 @@ async def run(args):
                     break
             w.writerow(row)
             f.flush()
-            logger.info("[%d/%d] %s gemini=%s groq=%s openrouter=%s mistral=%s esito=%s notizie=%s",
+            logger.info("[%d/%d] %s gemini=%s groq=%s openrouter=%s qwen=%s esito=%s notizie=%s",
                         i, len(todo), pid, row["p_mean"], row["p_groq"], row["p_openrouter"],
-                        row["p_mistral"], row["outcome"], row["n_news"])
+                        row["p_qwen"], row["outcome"], row["n_news"])
     M.NEWS_CUTOFF = None
 
 
