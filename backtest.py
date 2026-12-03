@@ -86,6 +86,7 @@ async def run(args):
 
     # L'elenco non riporta l'esito: lo leggo dal dettaglio di ogni domanda.
     todo = []
+    missing = 0
     for q in cands:
         if len(todo) >= args.max_questions:
             break
@@ -99,6 +100,17 @@ async def run(args):
             todo.append((full, res))
         else:
             logger.info("Post %s escluso (esito: %s)", q.id_of_post, full.resolution_string)
+            missing += 1
+            if missing == 1:
+                pj = full.api_json or {}
+                qj = pj.get("question") or {}
+                logger.info("Diag domanda: %s", {k: str(qj.get(k))[:80] for k in qj
+                            if "resol" in k.lower() or k in ("status", "actual_resolve_time")})
+                logger.info("Diag post: %s", {k: str(pj.get(k))[:80] for k in pj
+                            if "resol" in k.lower() or k in ("status", "curation_status")})
+            if missing >= 5 and not todo:
+                logger.warning("Esito assente dall'API per le prime domande: mi fermo.")
+                break
     logger.info("Da fare in questa esecuzione: %d", len(todo))
 
     os.makedirs(os.path.dirname(args.csv) or ".", exist_ok=True)
