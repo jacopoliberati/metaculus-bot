@@ -1,4 +1,4 @@
-post_id,tournament,open_time,close_time,scheduled_resolution_time,n_news,p1,p2,p_mean,outcome,model,prompt_version,error,p_groq,p_openrouter,p_mistral
+post_id,tournament,open_time,close_time,scheduled_resolution_time,n_news,p1,p2,p_mean,outcome,model,prompt_version,error,p_groq,p_openrouter,p_qwen
 mf_hc82ggyzP5,manifold,2026-06-01T10:25:58.056000+00:00,2026-06-07T21:59:00+00:00,,16,0.65,0.62,0.635,1,gemini/gemini-3.5-flash-lite,base-rate-v1,,,,
 mf_CcuuQ20yuU,manifold,2026-06-02T00:23:25.852000+00:00,2026-07-01T06:59:00+00:00,,16,0.35,0.58,0.465,0,gemini/gemini-3.5-flash-lite,base-rate-v1,,,,
 mf_8I9sIUzglq,manifold,2026-06-02T00:24:40.399000+00:00,2026-06-30T23:59:00+00:00,,16,,,,0,gemini/gemini-3.5-flash-lite,base-rate-v1,"ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {   ""error"": {     ""code"": 503,     ""message"": ""This model is current",,,
@@ -47,3 +47,4 @@ mf_snz9hPU9I2,manifold,2026-07-29T11:08:24.690000+00:00,2026-08-27T22:15:09.7190
 mf_hc82ggyzP5,manifold,2026-06-01T10:25:58.056000+00:00,2026-06-07T21:59:00+00:00,,16,0.62,0.68,0.65,1,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.66,0.78,
 mf_CcuuQ20yuU,manifold,2026-06-02T00:23:25.852000+00:00,2026-07-01T06:59:00+00:00,,16,0.72,0.72,0.72,0,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.33,0.32,
 mf_8I9sIUzglq,manifold,2026-06-02T00:24:40.399000+00:00,2026-06-30T23:59:00+00:00,,16,0.65,0.65,0.65,0,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.3,0.28,
+mf_hc82ggyzP5,manifold,2026-06-01T10:25:58.056000+00:00,2026-06-07T21:59:00+00:00,,16,0.65,0.68,0.665,1,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.68,0.62,0.58
