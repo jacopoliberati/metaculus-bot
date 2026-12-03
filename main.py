@@ -155,10 +155,13 @@ class RateLimitedLlm(GeneralLlm):
             except Exception as e:
                 msg = str(e)
                 per_minute = ("429" in msg or "RateLimit" in msg) and "PerDay" not in msg
-                if not per_minute or attempt == 3:
+                overloaded = "503" in msg or "ServiceUnavailable" in msg or "overloaded" in msg.lower()
+                if not (per_minute or overloaded) or attempt == 3:
                     raise
-                logger.warning("Limite al minuto su %s: attendo 60 s e riprovo", self.model)
-                await asyncio.sleep(60)
+                wait = 60 if per_minute else 20
+                logger.warning("%s su %s: attendo %d s e riprovo",
+                               "Limite al minuto" if per_minute else "Modello sovraccarico", self.model, wait)
+                await asyncio.sleep(wait)
         raise RuntimeError("non raggiungibile")
 
 
