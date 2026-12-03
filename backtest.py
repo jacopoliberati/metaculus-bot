@@ -32,7 +32,17 @@ logger = logging.getLogger("backtest")
 FIELDS = [
     "post_id", "tournament", "open_time", "close_time", "scheduled_resolution_time",
     "n_news", "p1", "p2", "p_mean", "outcome", "model", "prompt_version", "error",
+    "p_groq", "p_openrouter", "p_mistral",
 ]
+# Modelli gratuiti aggiuntivi per l'insieme (una previsione ciascuno; anche l'estrazione
+# della probabilita' la fa lo stesso modello, per non consumare quota Gemini).
+ENSEMBLE = [
+    ("groq", os.getenv("GROQ_MODEL") or "groq/openai/gpt-oss-120b", "GROQ_API_KEY", 20),
+    ("openrouter", os.getenv("OPENROUTER_MODEL") or "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+     "OPENROUTER_API_KEY", 10),
+    ("mistral", os.getenv("MISTRAL_MODEL") or "mistral/mistral-small-latest", "MISTRAL_API_KEY", 20),
+]
+DAILY_LIMIT = ("perday", "per day", "per-day", "daily", "free-models-per-day", "quota")
 PROMPT_VERSION = "base-rate-v1"
 START = datetime(2026, 6, 1, tzinfo=timezone.utc)
 
@@ -50,13 +60,29 @@ class BacktestBot(M.FallTemplateBot2026):
         return await self._free_news_research(question)
 
 
+def active_ensemble():
+    return [e for e in ENSEMBLE if os.getenv(e[2])]
+
+
 def load_done(path):
+    """Una domanda e' fatta se ha la previsione Gemini e quelle di tutti i modelli attivi.
+    Se il CSV ha l'intestazione vecchia, la riscrive con le colonne nuove (vuote)."""
     done = set()
-    if os.path.exists(path):
-        with open(path, newline="") as f:
-            for row in csv.DictReader(f):
-                if not row.get("error"):
-                    done.add(row["post_id"])
+    if not os.path.exists(path):
+        return done
+    with open(path, newline="") as f:
+        rd = csv.DictReader(f)
+        rows, header = list(rd), rd.fieldnames or []
+    if header != FIELDS:
+        with open(path, "w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=FIELDS, extrasaction="ignore")
+            w.writeheader()
+            for r in rows:
+                w.writerow({k: r.get(k, "") for k in FIELDS})
+    names = [e[0] for e in active_ensemble()]
+    for row in rows:
+        if not row.get("error") and row.get("p_mean") and all(row.get("p_" + n) for n in names):
+            done.add(row["post_id"])
     return done
 
 
@@ -178,6 +204,9 @@ async def run(args):
             "parser": M.RateLimitedLlm(model, rpm=10, temperature=0, timeout=90, allowed_tries=1),
         },
     )
+    gem_default, gem_parser = bot.get_llm("default", "llm"), bot.get_llm("parser", "llm")
+    disabled = set()
+    logger.info("Modelli aggiuntivi attivi: %s", [e[1] for e in active_ensemble()])
     done = load_done(args.csv)
     if args.source == "manifold":
         todo = await asyncio.to_thread(manifold_todo, args, done)
@@ -201,6 +230,7 @@ async def run(args):
                 "scheduled_resolution_time": iso(q.scheduled_resolution_time),
                 "outcome": outcome, "model": model, "prompt_version": PROMPT_VERSION,
                 "n_news": 0, "p1": "", "p2": "", "p_mean": "", "error": "",
+                "p_groq": "", "p_openrouter": "", "p_mistral": "",
             }
             try:
                 research = await bot._free_news_research(q)
@@ -211,6 +241,24 @@ async def run(args):
                     p.append(pred.prediction_value)
                 row["p1"], row["p2"] = round(p[0], 4), round(p[1], 4)
                 row["p_mean"] = round(statistics.mean(p), 4)
+                for name, model_id, _, rpm in active_ensemble():
+                    if name in disabled:
+                        continue
+                    llm = M.RateLimitedLlm(model_id, rpm=rpm, temperature=0.3, timeout=180, allowed_tries=1)
+                    bot.set_llm(llm, "default")
+                    bot.set_llm(llm, "parser")
+                    try:
+                        pred = await bot._run_forecast_on_binary(q, research)
+                        row["p_" + name] = round(pred.prediction_value, 4)
+                    except Exception as e:
+                        em = str(e)
+                        logger.warning("%s non disponibile su %s: %s", name, pid, em[:160].replace("\n", " "))
+                        if any(k in em.lower() for k in DAILY_LIMIT) or "401" in em or "404" in em:
+                            disabled.add(name)
+                            logger.warning("%s disattivato per il resto dell'esecuzione", name)
+                    finally:
+                        bot.set_llm(gem_default, "default")
+                        bot.set_llm(gem_parser, "parser")
             except Exception as e:
                 msg = str(e)
                 row["error"] = type(e).__name__ + ": " + msg[:120].replace("\n", " ")
@@ -221,8 +269,9 @@ async def run(args):
                     break
             w.writerow(row)
             f.flush()
-            logger.info("[%d/%d] %s p=%s esito=%s notizie=%s", i, len(todo), pid,
-                        row["p_mean"], row["outcome"], row["n_news"])
+            logger.info("[%d/%d] %s gemini=%s groq=%s openrouter=%s mistral=%s esito=%s notizie=%s",
+                        i, len(todo), pid, row["p_mean"], row["p_groq"], row["p_openrouter"],
+                        row["p_mistral"], row["outcome"], row["n_news"])
     M.NEWS_CUTOFF = None
 
 
