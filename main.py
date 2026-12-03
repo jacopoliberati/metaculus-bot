@@ -46,6 +46,32 @@ dotenv.load_dotenv()
 logger = logging.getLogger(__name__)
 
 
+# ---------------------------------------------------------------------------
+# Configurazione a costo zero (Gemini livello gratuito + AskNews).
+# I nomi dei modelli si possono cambiare dai "Variables" di GitHub senza toccare il codice.
+# ---------------------------------------------------------------------------
+import os
+
+GEMINI_MAIN_MODEL = os.getenv("GEMINI_MAIN_MODEL") or "gemini/gemini-3.8-flash"
+GEMINI_LITE_MODEL = os.getenv("GEMINI_LITE_MODEL") or "gemini/gemini-3.5-flash-lite"
+
+
+class FallbackLlm(GeneralLlm):
+    """Prova il modello principale; se fallisce (per esempio quota gratuita esaurita,
+    errore 429) ripiega sul modello leggero, che ha una quota giornaliera molto piu' ampia."""
+
+    def __init__(self, primary: str, backup: str, **kwargs):
+        super().__init__(model=primary, **kwargs)
+        self._backup_llm = GeneralLlm(model=backup, **kwargs)
+
+    async def invoke(self, prompt, system_prompt=None) -> str:
+        try:
+            return await super().invoke(prompt, system_prompt=system_prompt)
+        except Exception as e:
+            logger.warning("Modello principale non disponibile (%s): uso %s", type(e).__name__, self._backup_llm.model)
+            return await self._backup_llm.invoke(prompt, system_prompt=system_prompt)
+
+
 class FallTemplateBot2026(ForecastBot):
     """
     This is the template bot for the Fall 2026 FutureEval Bot Tournament.
@@ -712,23 +738,24 @@ if __name__ == "__main__":
     # uncomment and edit to pin specific models.
     template_bot = FallTemplateBot2026(
         research_reports_per_question=1,
-        predictions_per_research_report=5,
+        predictions_per_research_report=2,  # quota gratuita: 2 previsioni per domanda
         use_research_summary_to_forecast=False,
         publish_reports_to_metaculus=publish_to_metaculus,
         folder_to_save_reports_to=None,
         skip_previously_forecasted_questions=True,
         extra_metadata_in_explanation=True,
-        # llms={
-        #     "default": GeneralLlm(
-        #         model="openrouter/openai/gpt-4o",
-        #         temperature=0.3,
-        #         timeout=40,
-        #         allowed_tries=2,
-        #     ),
-        #     "summarizer": "openai/gpt-4o-mini",
-        #     "researcher": "asknews/news-summaries",
-        #     "parser": "openai/gpt-4o-mini",
-        # },
+        llms={
+            "default": FallbackLlm(
+                GEMINI_MAIN_MODEL,
+                GEMINI_LITE_MODEL,
+                temperature=0.3,
+                timeout=120,
+                allowed_tries=1,
+            ),
+            "summarizer": GeneralLlm(model=GEMINI_LITE_MODEL, temperature=0, timeout=90, allowed_tries=2),
+            "researcher": "asknews/news-summaries",
+            "parser": GeneralLlm(model=GEMINI_LITE_MODEL, temperature=0, timeout=90, allowed_tries=2),
+        },
     )
 
     # Per-mode tournament URL shown in the summary banner footer. These
