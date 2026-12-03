@@ -56,6 +56,31 @@ GEMINI_MAIN_MODEL = os.getenv("GEMINI_MAIN_MODEL") or "gemini/gemini-3.8-flash"
 GEMINI_LITE_MODEL = os.getenv("GEMINI_LITE_MODEL") or "gemini/gemini-3.5-flash-lite"
 
 
+import html as _html
+import re as _re
+import xml.etree.ElementTree as _ET
+
+import requests as _requests
+
+
+def _google_news_rss(query: str, max_items: int = 8) -> list:
+    """Ricerca notizie gratuita (senza chiave) tramite il feed RSS di Google News."""
+    params = {"q": query + " when:30d", "hl": "en-US", "gl": "US", "ceid": "US:en"}
+    r = _requests.get("https://news.google.com/rss/search", params=params, timeout=20,
+                      headers={"User-Agent": "Mozilla/5.0"})
+    r.raise_for_status()
+    root = _ET.fromstring(r.content)
+    out = []
+    for item in root.iter("item"):
+        title = (item.findtext("title") or "").strip()
+        date = (item.findtext("pubDate") or "")[:16]
+        desc = _re.sub("<[^>]+>", " ", _html.unescape(item.findtext("description") or ""))
+        out.append("- " + date + " | " + title + " | " + " ".join(desc.split())[:300])
+        if len(out) >= max_items:
+            break
+    return out
+
+
 class FallbackLlm(GeneralLlm):
     """Prova il modello principale; se fallisce (per esempio quota gratuita esaurita,
     errore 429) ripiega sul modello leggero, che ha una quota giornaliera molto piu' ampia."""
@@ -170,9 +195,13 @@ class FallTemplateBot2026(ForecastBot):
                 or researcher == "asknews/deep-research/medium-depth"
                 or researcher == "asknews/deep-research/high-depth"
             ):
-                research = await AskNewsSearcher().call_preconfigured_version(
-                    researcher, prompt
-                )
+                try:
+                    research = await AskNewsSearcher().call_preconfigured_version(
+                        researcher, prompt
+                    )
+                except Exception as e:
+                    logger.warning("AskNews non disponibile (%s): uso Google News RSS", str(e)[:150])
+                    research = await self._free_news_research(question)
             elif researcher.startswith("smart-searcher"):
                 model_name = researcher.removeprefix("smart-searcher/")
                 searcher = SmartSearcher(
@@ -191,6 +220,30 @@ class FallTemplateBot2026(ForecastBot):
                 research = await self.get_llm("researcher", "llm").invoke(prompt)
             logger.info(f"Found Research for URL {question.page_url}:\n{research}")
             return research
+
+    async def _free_news_research(self, question: MetaculusQuestion) -> str:
+        """Ripiego gratuito: 2 query brevi scritte dal modello leggero + titoli da Google News RSS."""
+        queries = []
+        try:
+            q = await self.get_llm("parser", "llm").invoke(
+                "Write 2 short web news search queries (max 6 words each), one per line, "
+                "no numbering, no quotes, to find the latest news relevant to this forecasting question:\n"
+                + question.question_text
+            )
+            queries = [l.strip(' -"*') for l in q.splitlines() if l.strip()][:2]
+        except Exception as e:
+            logger.warning("Query di ricerca non generate: %s", str(e)[:150])
+        if not queries:
+            queries = [" ".join(question.question_text.split()[:10])]
+        lines = []
+        for qq in queries:
+            try:
+                lines += await asyncio.to_thread(_google_news_rss, qq)
+            except Exception as e:
+                logger.warning("Google News RSS non disponibile: %s", str(e)[:150])
+        if not lines:
+            return ""
+        return "Recent news headlines (Google News RSS):\n" + "\n".join(dict.fromkeys(lines))
 
     @staticmethod
     def _get_research_prompt(
