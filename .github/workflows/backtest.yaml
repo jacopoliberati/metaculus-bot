@@ -1,0 +1,55 @@
+name: Backtest calibrazione
+
+on:
+  workflow_dispatch:
+    inputs:
+      tournament:
+        description: "ID torneo (33022 = Summer FutureEval 2026, 33121 = Fall 2026)"
+        required: true
+        default: "33022"
+      max_questions:
+        description: "Domande massime in questa esecuzione (circa 5 chiamate Gemini ciascuna)"
+        required: true
+        default: "40"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  backtest_job:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.0
+        with:
+          version: "0.13.1"
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Run backtest
+        run: |
+          uv run python backtest.py --tournament "${{ inputs.tournament }}" --max-questions "${{ inputs.max_questions }}" --csv "backtest/results_${{ inputs.tournament }}.csv"
+        env:
+          METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_LITE_MODEL: ${{ vars.GEMINI_LITE_MODEL }}
+      - name: Commit CSV (solo numeri, nessun testo delle domande)
+        if: always()
+        run: |
+          if [ -z "$(ls backtest/*.csv 2>/dev/null)" ]; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add backtest/*.csv
+          if git diff --cached --quiet; then echo "Nessuna modifica"; exit 0; fi
+          git commit -m "Backtest: aggiorna risultati"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
