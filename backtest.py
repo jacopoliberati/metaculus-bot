@@ -78,30 +78,28 @@ async def run(args):
     questions = await client.get_questions_matching_filter(
         api_filter, num_questions=500, error_if_question_target_missed=False
     )
-    from collections import Counter
-    logger.info("Diagnostica: %s", Counter(
-        (type(q).__name__, str(getattr(q, "resolution_string", None))[:12], q.open_time is None)
-        for q in questions).most_common(8))
-    if questions:
-        q0 = questions[0]
-        logger.info("Esempio: post %s status=%s chiavi question=%s", q0.id_of_post,
-                    getattr(q0, "state", None), sorted((q0.api_json.get("question") or {}).keys())[:40])
-    usable = []
-    for q in questions:
-        if not isinstance(q, BinaryQuestion) or q.open_time is None:
-            continue
+    cands = [q for q in questions if isinstance(q, BinaryQuestion) and q.open_time is not None]
+    cands.sort(key=lambda q: q.open_time)
+    done = load_done(args.csv)
+    cands = [q for q in cands if str(q.id_of_post) not in done]
+    logger.info("Binarie risolte nel torneo: %d (gia' fatte: %d)", len(cands) + len(done), len(done))
+
+    # L'elenco non riporta l'esito: lo leggo dal dettaglio di ogni domanda.
+    todo = []
+    for q in cands:
+        if len(todo) >= args.max_questions:
+            break
         try:
-            res = q.binary_resolution
-        except Exception:
+            full = await asyncio.to_thread(client.get_question_by_post_id, q.id_of_post)
+            res = full.binary_resolution
+        except Exception as e:
+            logger.warning("Dettaglio non leggibile per %s: %s", q.id_of_post, str(e)[:120])
             continue
         if res is True or res is False:
-            usable.append((q, res))
-    usable.sort(key=lambda x: x[0].open_time)
-    logger.info("Domande binarie risolte (si/no) trovate: %d", len(usable))
-
-    done = load_done(args.csv)
-    todo = [(q, r) for q, r in usable if str(q.id_of_post) not in done][: args.max_questions]
-    logger.info("Gia' fatte: %d. Da fare in questa esecuzione: %d", len(done), len(todo))
+            todo.append((full, res))
+        else:
+            logger.info("Post %s escluso (esito: %s)", q.id_of_post, full.resolution_string)
+    logger.info("Da fare in questa esecuzione: %d", len(todo))
 
     os.makedirs(os.path.dirname(args.csv) or ".", exist_ok=True)
     new_file = not os.path.exists(args.csv)
