@@ -78,6 +78,14 @@ async def run(args):
     questions = await client.get_questions_matching_filter(
         api_filter, num_questions=500, error_if_question_target_missed=False
     )
+    from collections import Counter
+    logger.info("Diagnostica: %s", Counter(
+        (type(q).__name__, str(getattr(q, "resolution_string", None))[:12], q.open_time is None)
+        for q in questions).most_common(8))
+    if questions:
+        q0 = questions[0]
+        logger.info("Esempio: post %s status=%s chiavi question=%s", q0.id_of_post,
+                    getattr(q0, "state", None), sorted((q0.api_json.get("question") or {}).keys())[:40])
     usable = []
     for q in questions:
         if not isinstance(q, BinaryQuestion) or q.open_time is None:
