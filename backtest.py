@@ -1,21 +1,28 @@
 """Backtest retrospettivo con vincoli temporali.
 
-Prende domande BINARIE gia' risolte di un torneo FutureEval, fa girare la stessa pipeline del bot
-(stessi prompt, stesso modello leggero, ricerca gratuita su Google News) come se fosse il giorno
-di apertura della domanda: data nel prompt = data di apertura, notizie solo precedenti.
-Non invia nulla a Metaculus. Salva solo numeri (id, date, probabilita', esito) in un CSV,
-riprendendo da dove si era fermato.
+Fa girare la stessa pipeline del bot (stessi prompt, stesso modello leggero, ricerca gratuita
+su Google News) su domande BINARIE gia' risolte, come se fosse il giorno di apertura:
+data nel prompt = data di apertura, notizie solo precedenti. Non invia nulla da nessuna parte.
+Salva solo numeri (id, date, probabilita', esito) in un CSV, riprendendo da dove si era fermato.
+
+Fonti:
+  --source manifold   mercati binari risolti di Manifold (API pubblica; uso personale e
+                      non commerciale consentito dai termini dell'API)
+  --source metaculus  tornei bot di Metaculus (l'API oscura l'esito ai bot: oggi non utilizzabile)
 
 Uso:
-    python backtest.py --tournament 33022 --max-questions 40 --csv backtest/results.csv
+    python backtest.py --source manifold --max-questions 40 --csv backtest/results_manifold.csv
 """
 import argparse
 import asyncio
 import csv
 import logging
 import os
+import re
 import statistics
 from datetime import datetime, timezone
+
+import requests
 
 import main as M
 from forecasting_tools import ApiFilter, BinaryQuestion, MetaculusClient
@@ -27,6 +34,15 @@ FIELDS = [
     "n_news", "p1", "p2", "p_mean", "outcome", "model", "prompt_version", "error",
 ]
 PROMPT_VERSION = "base-rate-v1"
+START = datetime(2026, 6, 1, tzinfo=timezone.utc)
+
+MF = "https://api.manifold.markets/v0"
+# Argomenti esclusi (sport, mercati personali o sulla piattaforma stessa).
+MF_EXCLUDE_TOPICS = ("sport", "nfl", "nba", "mlb", "nhl", "soccer", "football", "tennis", "f1",
+                     "cricket", "esports", "chess", "personal", "manifold", "fun", "meme", "whale",
+                     "daily-coinflip", "stock-picking-contest", "nonpredictive", "unranked")
+MF_SELF_REF = re.compile(r"\b(I|me|my|I'm|I'll)\b|@|this market|manifold|mana\b", re.I)
+MF_LEAK = re.compile(r"resolv\w* (yes|no)|\bedit\b|\bupdate\b|resolved", re.I)
 
 
 class BacktestBot(M.FallTemplateBot2026):
@@ -48,6 +64,102 @@ def iso(d):
     return d.isoformat() if d else ""
 
 
+def ms(t):
+    return datetime.fromtimestamp(t / 1000, tz=timezone.utc) if t else None
+
+
+async def metaculus_todo(args, done):
+    client = MetaculusClient()
+    t = int(args.tournament) if args.tournament.isdigit() else args.tournament
+    qs = await client.get_questions_matching_filter(
+        ApiFilter(allowed_statuses=["resolved"], allowed_types=["binary"],
+                  allowed_tournaments=[t], open_time_gt=START),
+        num_questions=500, error_if_question_target_missed=False)
+    qs = sorted([q for q in qs if isinstance(q, BinaryQuestion) and q.open_time], key=lambda q: q.open_time)
+    todo, missing = [], 0
+    for q in qs:
+        if len(todo) >= args.max_questions:
+            break
+        if str(q.id_of_post) in done:
+            continue
+        full = await asyncio.to_thread(client.get_question_by_post_id, q.id_of_post)
+        res = full.binary_resolution
+        if res is True or res is False:
+            todo.append((str(q.id_of_post), full, 1 if res else 0))
+        else:
+            missing += 1
+            if missing >= 5 and not todo:
+                logger.warning("L'API di Metaculus non restituisce l'esito: fonte non utilizzabile.")
+                break
+    return todo
+
+
+def _get(url, params=None):
+    r = requests.get(url, params=params, timeout=30)
+    r.raise_for_status()
+    return r.json()
+
+
+def manifold_todo(args, done):
+    """Mercati binari risolti SI/NO, creati dal 1 giugno 2026, con almeno 20 scommettitori,
+    orizzonte 1-30 giorni, esclusi sport e mercati personali; al massimo 3 per tema simile."""
+    cands, before = [], None
+    while True:
+        params = {"term": "", "sort": "newest", "filter": "resolved", "contractType": "BINARY", "limit": 1000}
+        if before:
+            params["beforeTime"] = before
+        page = _get(MF + "/search-markets", params)
+        if not page:
+            break
+        for m in page:
+            if m.get("createdTime", 0) < START.timestamp() * 1000:
+                continue
+            if m.get("resolution") not in ("YES", "NO") or (m.get("uniqueBettorCount") or 0) < 20:
+                continue
+            if m.get("token") == "CASH":
+                continue
+            days = ((m.get("closeTime") or 0) - m["createdTime"]) / 86400000
+            if not (1 <= days <= 30) or MF_SELF_REF.search(m.get("question", "")):
+                continue
+            cands.append(m)
+        before = page[-1]["createdTime"]
+        if before < START.timestamp() * 1000 or len(page) < 1000:
+            break
+    cands.sort(key=lambda m: m["createdTime"])
+    logger.info("Manifold: %d mercati candidati prima dei controlli sul dettaglio", len(cands))
+    todo, seen_stems = [], {}
+    for m in cands:
+        if len(todo) >= args.max_questions:
+            break
+        pid = "mf_" + m["id"]
+        stem = " ".join(re.sub(r"[^a-z ]", "", m["question"].lower()).split()[:5])
+        if pid in done:
+            seen_stems[stem] = seen_stems.get(stem, 0) + 1
+            continue
+        if seen_stems.get(stem, 0) >= 3:
+            continue
+        try:
+            full = _get(MF + "/market/" + m["id"])
+        except Exception as e:
+            logger.warning("Dettaglio Manifold non leggibile %s: %s", m["id"], str(e)[:100])
+            continue
+        topics = " ".join(full.get("groupSlugs") or []).lower()
+        if any(x in topics for x in MF_EXCLUDE_TOPICS):
+            continue
+        desc = (full.get("textDescription") or "").strip()
+        if MF_LEAK.search(desc):
+            continue  # descrizione forse modificata dopo l'apertura
+        seen_stems[stem] = seen_stems.get(stem, 0) + 1
+        q = BinaryQuestion(
+            question_text=m["question"], background_info="",
+            resolution_criteria=desc[:1500] or "Resolves according to the question title.",
+            fine_print="", open_time=ms(m["createdTime"]), close_time=ms(m.get("closeTime")),
+            page_url=m.get("url"), id_of_post=None,
+        )
+        todo.append((pid, q, 1 if m["resolution"] == "YES" else 0))
+    return todo
+
+
 async def run(args):
     # In backtest niente calibrazione: vogliamo le probabilita' grezze.
     M.CALIB_A, M.CALIB_B = 1.0, 0.0
@@ -66,52 +178,14 @@ async def run(args):
             "parser": M.RateLimitedLlm(model, rpm=10, temperature=0, timeout=90, allowed_tries=1),
         },
     )
-
-    client = MetaculusClient()
-    tournament = int(args.tournament) if args.tournament.isdigit() else args.tournament
-    api_filter = ApiFilter(
-        allowed_statuses=["resolved"],
-        allowed_types=["binary"],
-        allowed_tournaments=[tournament],
-        open_time_gt=datetime(2026, 6, 1, tzinfo=timezone.utc),
-    )
-    questions = await client.get_questions_matching_filter(
-        api_filter, num_questions=500, error_if_question_target_missed=False
-    )
-    cands = [q for q in questions if isinstance(q, BinaryQuestion) and q.open_time is not None]
-    cands.sort(key=lambda q: q.open_time)
     done = load_done(args.csv)
-    cands = [q for q in cands if str(q.id_of_post) not in done]
-    logger.info("Binarie risolte nel torneo: %d (gia' fatte: %d)", len(cands) + len(done), len(done))
-
-    # L'elenco non riporta l'esito: lo leggo dal dettaglio di ogni domanda.
-    todo = []
-    missing = 0
-    for q in cands:
-        if len(todo) >= args.max_questions:
-            break
-        try:
-            full = await asyncio.to_thread(client.get_question_by_post_id, q.id_of_post)
-            res = full.binary_resolution
-        except Exception as e:
-            logger.warning("Dettaglio non leggibile per %s: %s", q.id_of_post, str(e)[:120])
-            continue
-        if res is True or res is False:
-            todo.append((full, res))
-        else:
-            logger.info("Post %s escluso (esito: %s)", q.id_of_post, full.resolution_string)
-            missing += 1
-            if missing == 1:
-                pj = full.api_json or {}
-                qj = pj.get("question") or {}
-                logger.info("Diag domanda: %s", {k: str(qj.get(k))[:80] for k in qj
-                            if "resol" in k.lower() or k in ("status", "actual_resolve_time")})
-                logger.info("Diag post: %s", {k: str(pj.get(k))[:80] for k in pj
-                            if "resol" in k.lower() or k in ("status", "curation_status")})
-            if missing >= 5 and not todo:
-                logger.warning("Esito assente dall'API per le prime domande: mi fermo.")
-                break
-    logger.info("Da fare in questa esecuzione: %d", len(todo))
+    if args.source == "manifold":
+        todo = await asyncio.to_thread(manifold_todo, args, done)
+        label = "manifold"
+    else:
+        todo = await metaculus_todo(args, done)
+        label = args.tournament
+    logger.info("Gia' fatte: %d. Da fare in questa esecuzione: %d", len(done), len(todo))
 
     os.makedirs(os.path.dirname(args.csv) or ".", exist_ok=True)
     new_file = not os.path.exists(args.csv)
@@ -119,13 +193,13 @@ async def run(args):
         w = csv.DictWriter(f, fieldnames=FIELDS)
         if new_file:
             w.writeheader()
-        for i, (q, res) in enumerate(todo, 1):
+        for i, (pid, q, outcome) in enumerate(todo, 1):
             M.NEWS_CUTOFF = q.open_time
             row = {
-                "post_id": q.id_of_post, "tournament": args.tournament,
+                "post_id": pid, "tournament": label,
                 "open_time": iso(q.open_time), "close_time": iso(q.close_time),
                 "scheduled_resolution_time": iso(q.scheduled_resolution_time),
-                "outcome": 1 if res else 0, "model": model, "prompt_version": PROMPT_VERSION,
+                "outcome": outcome, "model": model, "prompt_version": PROMPT_VERSION,
                 "n_news": 0, "p1": "", "p2": "", "p_mean": "", "error": "",
             }
             try:
@@ -140,14 +214,14 @@ async def run(args):
             except Exception as e:
                 msg = str(e)
                 row["error"] = type(e).__name__ + ": " + msg[:120].replace("\n", " ")
-                logger.warning("Errore su %s: %s", q.id_of_post, row["error"])
+                logger.warning("Errore su %s: %s", pid, row["error"])
                 if "PerDay" in msg or "per day" in msg.lower():
                     w.writerow(row)
                     logger.warning("Quota giornaliera esaurita: mi fermo qui.")
                     break
             w.writerow(row)
             f.flush()
-            logger.info("[%d/%d] post %s p=%s esito=%s notizie=%s", i, len(todo), q.id_of_post,
+            logger.info("[%d/%d] %s p=%s esito=%s notizie=%s", i, len(todo), pid,
                         row["p_mean"], row["outcome"], row["n_news"])
     M.NEWS_CUTOFF = None
 
@@ -155,7 +229,8 @@ async def run(args):
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
     ap = argparse.ArgumentParser()
+    ap.add_argument("--source", choices=["manifold", "metaculus"], default="manifold")
     ap.add_argument("--tournament", default="33022")
     ap.add_argument("--max-questions", type=int, default=40)
-    ap.add_argument("--csv", default="backtest/results.csv")
+    ap.add_argument("--csv", default="backtest/results_manifold.csv")
     asyncio.run(run(ap.parse_args()))
