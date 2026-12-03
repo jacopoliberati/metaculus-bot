@@ -1,6 +1,8 @@
 name: Backtest calibrazione
 
 on:
+  schedule:
+    - cron: "17 2 * * *"  # ogni notte: 40 domande, finche' il campione non e' completo
   workflow_dispatch:
     inputs:
       source:
@@ -41,7 +43,7 @@ jobs:
         run: uv sync --locked
       - name: Run backtest
         run: |
-          uv run python backtest.py --source "${{ inputs.source }}" --tournament "${{ inputs.tournament }}" --max-questions "${{ inputs.max_questions }}" --csv "backtest/results_${{ inputs.source }}.csv"
+          uv run python backtest.py --source "${{ inputs.source || 'manifold' }}" --tournament "${{ inputs.tournament || '33022' }}" --max-questions "${{ inputs.max_questions || '40' }}" --csv "backtest/results_${{ inputs.source || 'manifold' }}.csv"
         env:
           METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
