@@ -46,7 +46,33 @@ ENSEMBLE = [
 DAILY_LIMIT = ("perday", "per day", "per-day", "daily", "free-models-per-day", "quota")
 # Errori permanenti (chiave errata, modello inesistente, piano non attivo): il modello viene
 # segnato "na" sulla domanda, cosi' la domanda non resta in sospeso per sempre.
-PERMANENT = ("401", "403", "404", "subscription", "billing", "not found", "invalid api key")
+PERMANENT_TYPES = ("AuthenticationError", "NotFoundError", "PermissionDeniedError")
+PERMANENT_TEXT = ("subscription", "billing", "invalid api key")
+
+
+def is_permanent(e):
+    em = str(e).lower()
+    if "error transforming response" in em:
+        return False  # risposta non leggibile su una domanda: non e' un problema del modello
+    return type(e).__name__ in PERMANENT_TYPES or any(k in em for k in PERMANENT_TEXT)
+
+
+PROB_RE = re.compile(r"Probability:\s*\**\s*([0-9]+(?:\.[0-9]+)?)\s*%", re.I)
+
+
+class RegexParserLlm(M.RateLimitedLlm):
+    """Estrae "Probability: ZZ%" dal ragionamento senza chiamare nessun modello.
+    Solo se non la trova chiede al modello di estrarla."""
+
+    async def invoke(self, prompt, *args, **kwargs):
+        text = str(prompt)
+        if "BinaryPrediction" in text and "START TEXT" in text:
+            body = text.split("START TEXT", 1)[1].split("END TEXT", 1)[0]
+            found = PROB_RE.findall(body)
+            if found:
+                p = max(0.1, min(99.9, float(found[-1]))) / 100
+                return '{"prediction_in_decimal": %.4f}' % p
+        return await super().invoke(prompt, *args, **kwargs)
 PROMPT_VERSION = "base-rate-v1"
 START = datetime(2026, 6, 1, tzinfo=timezone.utc)
 
@@ -252,14 +278,15 @@ async def run(args):
                         continue
                     llm = M.RateLimitedLlm(model_id, rpm=rpm, temperature=0.3, timeout=180, allowed_tries=1)
                     bot.set_llm(llm, "default")
-                    bot.set_llm(llm, "parser")
+                    bot.set_llm(RegexParserLlm(model_id, rpm=rpm, temperature=0, timeout=120, allowed_tries=1),
+                                "parser")
                     try:
                         pred = await bot._run_forecast_on_binary(q, research)
                         row["p_" + name] = round(pred.prediction_value, 4)
                     except Exception as e:
                         em = str(e)
                         logger.warning("%s non disponibile su %s: %s", name, pid, em[:160].replace("\n", " "))
-                        if any(k in em.lower() for k in PERMANENT):
+                        if is_permanent(e):
                             disabled[name] = "permanent"
                             row["p_" + name] = "na"
                             logger.warning("%s disattivato: errore permanente", name)
