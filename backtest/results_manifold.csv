@@ -128,3 +128,43 @@ mf_csqpIqLA8t,manifold,2026-07-22T18:24:49.954000+00:00,2026-07-29T18:30:00+00:0
 mf_sd8p6yhA0E,manifold,2026-07-27T20:02:40.820000+00:00,2026-08-01T23:59:00+00:00,,3,0.9,0.45,0.675,1,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.35,0.35,na
 mf_U8ZZIEdSn5,manifold,2026-07-28T23:55:38.919000+00:00,2026-08-03T23:59:00+00:00,,11,0.05,0.05,0.05,1,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.18,0.12,na
 mf_snz9hPU9I2,manifold,2026-07-29T11:08:24.690000+00:00,2026-08-27T22:15:09.719000+00:00,,10,0.78,0.82,0.8,1,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.4,0.72,na
+mf_2I9PEt2ZCh,manifold,2026-06-02T00:25:53.137000+00:00,2026-06-03T23:53:54.085000+00:00,,3,0.62,0.65,0.635,1,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.3,0.92,0.65
+mf_hAu5cdghhL,manifold,2026-06-03T06:39:20.986000+00:00,2026-06-09T01:24:23.068000+00:00,,13,,,,1,gemini/gemini-3.5-flash-lite,base-rate-v1,ValueError: Error transforming response to type <class 'forecasting_tools.data_models.binary_report.BinaryPrediction'>: No JSON foun,,,
+mf_9nplzUPPsc,manifold,2026-06-05T09:58:11.542000+00:00,2026-06-30T20:11:09.030000+00:00,,14,0.28,0.38,0.33,0,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.38,0.02,0.05
+mf_R6NlhLENOh,manifold,2026-06-21T03:05:02.176000+00:00,2026-06-22T08:36:08.210000+00:00,,14,0.28,0.72,0.5,1,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.04,0.28,0.15
+mf_6lpqC89EII,manifold,2026-06-26T14:52:28.167000+00:00,2026-07-03T14:48:00+00:00,,15,0.18,0.18,0.18,0,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.04,0.08,0.03
+mf_UNt56uQshd,manifold,2026-06-29T07:11:48.790000+00:00,2026-07-02T19:27:40.795000+00:00,,10,,,,1,gemini/gemini-3.5-flash-lite,base-rate-v1,ValueError: Error transforming response to type <class 'forecasting_tools.data_models.binary_report.BinaryPrediction'>: No JSON foun,,,
+mf_p82s6h2P0I,manifold,2026-07-29T19:25:59.170000+00:00,2026-08-05T19:25:00+00:00,,16,0.48,0.44,0.46,1,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.49,0.5,0.45
+mf_LlCsAAZNs0,manifold,2026-07-31T03:53:36.846000+00:00,2026-08-16T21:12:42.150000+00:00,,14,0.18,0.28,0.23,1,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.3,0.12,0.4
+mf_ugQIES90lU,manifold,2026-08-01T02:42:22.080000+00:00,2026-08-14T21:00:00+00:00,,16,0.38,0.38,0.38,0,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.45,0.58,0.35
+mf_dZttUuEPLU,manifold,2026-08-02T23:10:50.165000+00:00,2026-08-09T23:59:00+00:00,,15,0.22,0.2,0.21,0,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.15,0.15,0.12
+mf_5c2yAUpAEZ,manifold,2026-08-03T18:21:27.056000+00:00,2026-08-30T23:59:00+00:00,,16,0.62,0.65,0.635,0,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.3,0.68,0.85
+mf_ZRy5uZt68N,manifold,2026-08-04T17:47:26.304000+00:00,2026-08-05T21:30:17.202000+00:00,,13,0.88,0.88,0.88,0,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.72,0.82,
+mf_dZNR5ZSU2s,manifold,2026-08-04T23:59:47.140000+00:00,2026-08-10T03:59:00+00:00,,14,0.58,0.85,0.715,0,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.78,0.4,0.95
+mf_yZ2SuLnOPp,manifold,2026-08-05T11:32:09.665000+00:00,2026-08-08T00:00:00+00:00,,16,0.45,0.46,0.455,1,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.34,0.47,0.42
+mf_Rg5nN52Ud8,manifold,2026-08-05T12:07:08.798000+00:00,2026-08-12T19:45:00+00:00,,16,0.48,0.48,0.48,0,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.42,0.48,0.45
+mf_IZOyg6p2zP,manifold,2026-08-06T22:59:05.039000+00:00,2026-08-10T22:57:00+00:00,,15,0.78,0.75,0.765,0,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.72,0.58,0.4
+mf_A5Slcs6NnC,manifold,2026-08-08T11:40:13.593000+00:00,2026-08-17T23:59:00+00:00,,0,0.65,0.55,0.6,0,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.09,0.38,0.12
+mf_sEgQ0zQqRA,manifold,2026-08-13T01:42:32.580000+00:00,2026-08-19T04:33:44.599000+00:00,,14,0.75,0.78,0.765,0,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.8,0.68,0.92
+mf_5UdQsNOlUd,manifold,2026-08-18T02:09:17.177000+00:00,2026-08-31T23:59:00+00:00,,16,,,,0,gemini/gemini-3.5-flash-lite,base-rate-v1,ValueError: Error transforming response to type <class 'forecasting_tools.data_models.binary_report.BinaryPrediction'>: No JSON foun,,,
+mf_8S6pLSS6P2,manifold,2026-08-21T07:21:57.833000+00:00,2026-09-01T23:59:00+00:00,,16,0.28,0.34,0.31,0,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.11,0.35,0.375
+mf_c2d9tOE6U0,manifold,2026-08-27T20:06:56.674000+00:00,2026-08-30T15:08:51.846000+00:00,,13,0.85,0.85,0.85,1,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.07,0.9,0.85
+mf_I2E9SREssp,manifold,2026-08-27T21:35:52+00:00,2026-09-08T23:59:00+00:00,,14,0.82,0.82,0.82,1,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.7,0.83,0.75
+mf_IhNy5Lg2g5,manifold,2026-08-31T07:09:52.024000+00:00,2026-09-04T20:55:22.423000+00:00,,14,0.54,0.51,0.525,1,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.7,0.49,
+mf_2l5E0E2S6R,manifold,2026-09-07T09:22:14.173000+00:00,2026-09-21T04:56:47.081000+00:00,,10,0.99,0.99,0.99,0,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.99,0.99,0.99
+mf_qz2nqEt0u6,manifold,2026-09-09T18:38:38.880000+00:00,2026-10-03T23:36:22.294000+00:00,,2,0.35,0.35,0.35,1,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.46,0.78,0.15
+mf_ysnptLOL9g,manifold,2026-09-10T21:58:34.477000+00:00,2026-09-13T23:59:00+00:00,,14,0.58,0.58,0.58,0,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.35,0.28,0.85
+mf_2dptNLyUI8,manifold,2026-09-14T09:14:38.159000+00:00,2026-09-18T11:00:00+00:00,,13,0.88,0.88,0.88,1,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.78,0.92,0.95
+mf_SqIZstdznL,manifold,2026-09-14T09:18:29.895000+00:00,2026-09-18T12:00:00+00:00,,15,0.58,0.55,0.565,1,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.12,0.47,
+mf_5gLqZ9hdIp,manifold,2026-09-14T19:47:50.722000+00:00,2026-09-22T17:17:50.535000+00:00,,15,0.12,0.15,0.135,0,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.07,0.03,0.05
+mf_EURt5Q6d6n,manifold,2026-09-14T22:04:21.273000+00:00,2026-09-20T23:59:00+00:00,,16,0.25,0.25,0.25,0,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.17,0.12,0.15
+mf_AzstRClQ6h,manifold,2026-09-20T15:58:49.477000+00:00,2026-09-28T18:29:06.498000+00:00,,12,0.05,0.05,0.05,1,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.12,0.03,0.05
+mf_ddhA5Ihhlg,manifold,2026-09-21T09:12:08.419000+00:00,2026-10-01T04:58:21.892000+00:00,,16,0.38,0.58,0.48,0,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.3,0.35,0.12
+mf_h0dCUN8zPN,manifold,2026-09-23T00:07:25.594000+00:00,2026-09-30T23:53:09.375000+00:00,,1,0.15,0.22,0.185,1,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.12,0.3,0.15
+mf_Qgu99q9Lpu,manifold,2026-10-01T20:15:37.499000+00:00,2026-10-13T20:55:58.397000+00:00,,13,0.75,0.15,0.45,1,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.07,0.15,0.15
+mf_5yZlc8P0AL,manifold,2026-10-03T07:51:44.918000+00:00,2026-10-31T23:59:59+00:00,,16,0.92,0.85,0.885,0,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.32,0.93,0.95
+mf_P2NhSPqSt2,manifold,2026-10-12T16:31:15.789000+00:00,2026-11-03T04:58:00+00:00,,12,0.38,0.38,0.38,0,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.09,0.3,0.45
+mf_SU2c0g2hcO,manifold,2026-10-13T23:43:10.065000+00:00,2026-10-25T23:59:00+00:00,,15,0.44,0.42,0.43,1,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.53,0.22,0.35
+mf_Z8Uzdc8qqC,manifold,2026-10-14T03:06:11.574000+00:00,2026-10-17T00:34:07.433000+00:00,,15,0.65,0.72,0.685,0,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.95,0.35,
+mf_5hUsUIn6pL,manifold,2026-10-19T18:23:46.864000+00:00,2026-10-23T18:00:00+00:00,,16,0.44,0.45,0.445,1,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.38,0.49,0.4
+mf_nPd5ul0zU9,manifold,2026-10-21T21:45:20.990000+00:00,2026-11-07T02:47:00+00:00,,12,0.24,0.18,0.21,1,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.15,0.12,0.4
