@@ -98,8 +98,13 @@ def _google_news_rss(query: str, max_items: int = 8) -> list:
         q = query + " after:" + (NEWS_CUTOFF - timedelta(days=30)).strftime("%Y-%m-%d") \
             + " before:" + NEWS_CUTOFF.strftime("%Y-%m-%d")
     params = {"q": q, "hl": "en-US", "gl": "US", "ceid": "US:en"}
-    r = _requests.get("https://news.google.com/rss/search", params=params, timeout=20,
-                      headers={"User-Agent": "Mozilla/5.0"})
+    import time as _time
+    for attempt in range(4):
+        r = _requests.get("https://news.google.com/rss/search", params=params, timeout=20,
+                          headers={"User-Agent": "Mozilla/5.0"})
+        if r.status_code != 429 or attempt == 3:
+            break
+        _time.sleep(10 * (attempt + 1))  # Google limita le richieste ravvicinate: attendo e riprovo
     r.raise_for_status()
     root = _ET.fromstring(r.content)
     out = []
