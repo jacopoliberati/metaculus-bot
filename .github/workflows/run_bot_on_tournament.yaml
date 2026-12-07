@@ -46,3 +46,5 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MAIN_MODEL: ${{ vars.GEMINI_MAIN_MODEL }}
           GEMINI_LITE_MODEL: ${{ vars.GEMINI_LITE_MODEL }}
+          CALIB_A: ${{ vars.CALIB_A }}
+          CALIB_B: ${{ vars.CALIB_B }}
