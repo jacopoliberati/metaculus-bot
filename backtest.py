@@ -109,7 +109,8 @@ def load_done(path):
             w.writeheader()
             for r in rows:
                 w.writerow({k: r.get(k, "") for k in FIELDS})
-    names = [e[0] for e in active_ensemble()]
+    # Qwen fallisce spesso: non blocca la domanda (altrimenti verrebbe rifatta ogni notte).
+    names = [e[0] for e in active_ensemble() if e[0] != "qwen"]
     for row in rows:
         if not row.get("error") and row.get("p_mean") and all(row.get("p_" + n) for n in names):
             done.add(row["post_id"])
