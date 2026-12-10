@@ -219,3 +219,4 @@ mf_IhNy5Lg2g5,manifold,2026-08-31T07:09:52.024000+00:00,2026-09-04T20:55:22.4230
 mf_ptIuNNyAqz,manifold,2026-11-13T08:16:14.335000+00:00,2026-11-19T13:59:00+00:00,,15,0.38,0.38,0.38,0,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.08,0.28,0.65
 mf_hyp2SApAcN,manifold,2026-11-16T19:26:17.738000+00:00,2026-11-19T12:59:00+00:00,,16,0.58,0.58,0.58,1,gemini/gemini-3.5-flash-lite,base-rate-v1,,0.63,0.3,
 mf_5UdQsNOlUd,manifold,2026-08-18T02:09:17.177000+00:00,2026-08-31T23:59:00+00:00,,16,,,,0,gemini/gemini-3.5-flash-lite,base-rate-v1,ValueError: Error transforming response to type <class 'forecasting_tools.data_models.binary_report.BinaryPrediction'>: No JSON foun,,,
+mf_5UdQsNOlUd,manifold,2026-08-18T02:09:17.177000+00:00,2026-08-31T23:59:00+00:00,,16,,,,0,gemini/gemini-3.5-flash-lite,base-rate-v1,ValueError: Error transforming response to type <class 'forecasting_tools.data_models.binary_report.BinaryPrediction'>: No JSON foun,,,
