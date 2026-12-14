@@ -158,8 +158,8 @@ def _get(url, params=None):
 
 
 def manifold_todo(args, done):
-    """Mercati binari risolti SI/NO, creati dal 1 giugno 2026, con almeno 20 scommettitori,
-    orizzonte 1-30 giorni, esclusi sport e mercati personali; al massimo 3 per tema simile."""
+    """Mercati binari risolti SI/NO, creati dal 1 giugno 2026, con almeno 10 scommettitori,
+    orizzonte 1-60 giorni, esclusi sport e mercati personali; al massimo 3 per tema simile."""
     cands, before = [], None
     while True:
         params = {"term": "", "sort": "newest", "filter": "resolved", "contractType": "BINARY", "limit": 1000}
@@ -171,12 +171,12 @@ def manifold_todo(args, done):
         for m in page:
             if m.get("createdTime", 0) < START.timestamp() * 1000:
                 continue
-            if m.get("resolution") not in ("YES", "NO") or (m.get("uniqueBettorCount") or 0) < 20:
+            if m.get("resolution") not in ("YES", "NO") or (m.get("uniqueBettorCount") or 0) < 10:
                 continue
             if m.get("token") == "CASH":
                 continue
             days = ((m.get("closeTime") or 0) - m["createdTime"]) / 86400000
-            if not (1 <= days <= 30) or MF_SELF_REF.search(m.get("question", "")):
+            if not (1 <= days <= 60) or MF_SELF_REF.search(m.get("question", "")):
                 continue
             cands.append(m)
         before = page[-1]["createdTime"]
