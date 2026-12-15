@@ -54,6 +54,8 @@ import os
 
 GEMINI_MAIN_MODEL = os.getenv("GEMINI_MAIN_MODEL") or "gemini/gemini-3.8-flash"
 GEMINI_LITE_MODEL = os.getenv("GEMINI_LITE_MODEL") or "gemini/gemini-3.5-flash-lite"
+# Ripiego gratuito quando la quota giornaliera di Gemini e' finita (solo se c'e' la chiave Groq).
+GROQ_BACKUP = (os.getenv("GROQ_BACKUP_MODEL") or "groq/openai/gpt-oss-120b") if os.getenv("GROQ_API_KEY") else None
 
 
 import html as _html
@@ -174,16 +176,44 @@ class FallbackLlm(RateLimitedLlm):
     """Prova il modello principale; se fallisce (per esempio quota giornaliera gratuita esaurita)
     ripiega sul modello leggero, che ha una quota giornaliera molto piu' ampia."""
 
-    def __init__(self, primary: str, backup: str, rpm_primary: int = 4, rpm_backup: int = 12, **kwargs):
+    def __init__(self, primary: str, backup: str, rpm_primary: int = 4, rpm_backup: int = 12,
+                 last_resort: str = None, **kwargs):
         super().__init__(primary, rpm=rpm_primary, **kwargs)
         self._backup_llm = RateLimitedLlm(backup, rpm=rpm_backup, **kwargs)
+        # Ultima risorsa (Groq gratuito) se anche il modello leggero ha finito la quota giornaliera.
+        self._last_llm = RateLimitedLlm(last_resort, rpm=20, **kwargs) if last_resort else None
 
     async def invoke(self, prompt, system_prompt=None) -> str:
         try:
             return await super().invoke(prompt, system_prompt=system_prompt)
         except Exception as e:
             logger.warning("Modello principale non disponibile (%s): uso %s", type(e).__name__, self._backup_llm.model)
-            return await self._backup_llm.invoke(prompt, system_prompt=system_prompt)
+            try:
+                return await self._backup_llm.invoke(prompt, system_prompt=system_prompt)
+            except Exception as e2:
+                if self._last_llm is None:
+                    raise
+                logger.warning("Anche %s non disponibile (%s): uso %s", self._backup_llm.model,
+                               type(e2).__name__, self._last_llm.model)
+                return await self._last_llm.invoke(prompt, system_prompt=system_prompt)
+
+
+_PROB_RE = _re.compile(r"Probability:\s*\**\s*([0-9]+(?:\.[0-9]+)?)\s*%", _re.I)
+
+
+class ParserLlm(FallbackLlm):
+    """Per le domande si/no legge "Probability: ZZ%" direttamente dal testo, senza chiamare
+    nessun modello (risparmia quota). Negli altri casi usa i modelli come prima."""
+
+    async def invoke(self, prompt, system_prompt=None) -> str:
+        text = str(prompt)
+        if "BinaryPrediction" in text and "START TEXT" in text:
+            body = text.split("START TEXT", 1)[1].split("END TEXT", 1)[0]
+            found = _PROB_RE.findall(body)
+            if found:
+                p = max(0.1, min(99.9, float(found[-1]))) / 100
+                return '{"prediction_in_decimal": %.4f}' % p
+        return await super().invoke(prompt, system_prompt=system_prompt)
 
 
 class FallTemplateBot2026(ForecastBot):
@@ -896,13 +926,16 @@ if __name__ == "__main__":
             "default": FallbackLlm(
                 GEMINI_MAIN_MODEL,
                 GEMINI_LITE_MODEL,
+                last_resort=GROQ_BACKUP,
                 temperature=0.3,
                 timeout=120,
                 allowed_tries=1,
             ),
-            "summarizer": RateLimitedLlm(GEMINI_LITE_MODEL, rpm=12, temperature=0, timeout=90, allowed_tries=1),
+            "summarizer": FallbackLlm(GEMINI_LITE_MODEL, GROQ_BACKUP or GEMINI_LITE_MODEL, rpm_primary=12,
+                                      rpm_backup=20, temperature=0, timeout=90, allowed_tries=1),
             "researcher": "asknews/news-summaries",
-            "parser": RateLimitedLlm(GEMINI_LITE_MODEL, rpm=12, temperature=0, timeout=90, allowed_tries=1),
+            "parser": ParserLlm(GEMINI_LITE_MODEL, GROQ_BACKUP or GEMINI_LITE_MODEL, rpm_primary=12,
+                                rpm_backup=20, temperature=0, timeout=90, allowed_tries=1),
         },
     )
 
