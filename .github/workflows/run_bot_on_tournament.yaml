@@ -48,3 +48,4 @@ jobs:
           GEMINI_LITE_MODEL: ${{ vars.GEMINI_LITE_MODEL }}
           CALIB_A: ${{ vars.CALIB_A }}
           CALIB_B: ${{ vars.CALIB_B }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
