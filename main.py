@@ -297,6 +297,51 @@ class FallTemplateBot2026(ForecastBot):
     _concurrency_limiter = asyncio.Semaphore(_max_concurrent_questions)
     _structure_output_validation_samples = 2
 
+    ############################ AGGIORNAMENTO PREVISIONI ##############################
+    # Conta l'ultima previsione prima della chiusura: oltre alle domande nuove, il bot
+    # aggiorna quelle gia' previste quando la previsione e' "vecchia" rispetto al tempo
+    # che manca alla chiusura. (ore alla chiusura almeno, eta' minima in ore)
+    UPDATE_SCHEDULE = [(168, 96), (72, 48), (24, 24), (6, 12), (2, 4), (0, 2)]
+    MAX_UPDATES_PER_RUN = int(os.getenv("MAX_UPDATES_PER_RUN") or 8)
+
+    @staticmethod
+    def _aware(d):
+        if d is None:
+            return None
+        return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+    def _needs_update(self, q, now) -> bool:
+        try:
+            last = self._aware(q.timestamp_of_my_last_forecast)
+        except Exception:
+            last = None
+        close = self._aware(q.close_time)
+        if last is None or close is None:
+            return False
+        hours_left = (close - now).total_seconds() / 3600
+        if hours_left <= 0:
+            return False
+        age = (now - last).total_seconds() / 3600
+        for min_left, min_age in self.UPDATE_SCHEDULE:
+            if hours_left >= min_left:
+                return age >= min_age
+        return False
+
+    async def forecast_questions(self, questions, return_exceptions=False):
+        if not self.skip_previously_forecasted_questions or (os.getenv("UPDATE_ENABLED") or "1") != "1":
+            return await super().forecast_questions(questions, return_exceptions)
+        now = datetime.now(timezone.utc)
+        new = [q for q in questions if not q.already_forecasted]
+        stale = [q for q in questions if q.already_forecasted and self._needs_update(q, now)]
+        stale.sort(key=lambda q: self._aware(q.close_time) or now)
+        stale = stale[: self.MAX_UPDATES_PER_RUN]
+        logger.info("Domande nuove: %d. Previsioni da aggiornare: %d", len(new), len(stale))
+        self.skip_previously_forecasted_questions = False
+        try:
+            return await super().forecast_questions(new + stale, return_exceptions)
+        finally:
+            self.skip_previously_forecasted_questions = True
+
     ##################################### RESEARCH #####################################
 
     async def run_research(self, question: MetaculusQuestion) -> str:
