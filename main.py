@@ -1009,6 +1009,28 @@ if __name__ == "__main__":
             )
         )
         forecast_reports = seasonal_tournament_reports + minibench_reports
+        # Market Pulse: domande sui mercati, bot ammessi ai premi. Spento di
+        # default per non consumare quota durante il torneo principale; si
+        # accende dalle variabili del repository, senza toccare il codice:
+        #   MARKET_PULSE_ENABLED = "1"
+        #   MARKET_PULSE_ID = "market-pulse-27q1" (vuoto = trimestre noto a
+        #   forecasting-tools, oggi "market-pulse-26q4")
+        if (os.getenv("MARKET_PULSE_ENABLED") or "0") == "1":
+            market_pulse_id = (
+                os.getenv("MARKET_PULSE_ID") or client.CURRENT_MARKET_PULSE_ID
+            )
+            try:
+                market_pulse_reports = asyncio.run(
+                    template_bot.forecast_on_tournament(
+                        market_pulse_id, return_exceptions=True
+                    )
+                )
+            except Exception as e:  # torneo non ancora aperto o id sbagliato
+                logger.warning(
+                    "Market Pulse '%s' saltato: %s", market_pulse_id, e
+                )
+                market_pulse_reports = []
+            forecast_reports = forecast_reports + market_pulse_reports
     elif run_mode == "metaculus_cup":
         # The Metaculus Cup may be uninitialized near the start of a season
         # (Jan/May/Sep). MetaculusClient.ACX_2025_TOURNAMENT = 32564 and
