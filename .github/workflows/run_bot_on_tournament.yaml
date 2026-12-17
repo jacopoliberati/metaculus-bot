@@ -50,3 +50,5 @@ jobs:
           CALIB_B: ${{ vars.CALIB_B }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           UPDATE_ENABLED: "0"
+          MARKET_PULSE_ENABLED: ${{ vars.MARKET_PULSE_ENABLED }}
+          MARKET_PULSE_ID: ${{ vars.MARKET_PULSE_ID }}
