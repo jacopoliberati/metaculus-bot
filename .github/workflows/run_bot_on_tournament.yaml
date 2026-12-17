@@ -49,3 +49,4 @@ jobs:
           CALIB_A: ${{ vars.CALIB_A }}
           CALIB_B: ${{ vars.CALIB_B }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          UPDATE_ENABLED: "0"
