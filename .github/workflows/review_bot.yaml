@@ -44,6 +44,19 @@ jobs:
           METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }}
       - name: Show the summary in the run page
         run: cat review.md >> $GITHUB_STEP_SUMMARY
+      - name: Print the review data in the log
+        run: |
+          python -c "
+          import json
+          d = json.load(open('review.json'))
+          righe = d if isinstance(d, list) else (d.get('questions') or d.get('rows') or d)
+          print('TIPO', type(d).__name__, list(d.keys())[:20] if isinstance(d, dict) else len(d))
+          if isinstance(righe, list):
+              for q in righe:
+                  print('DOMANDA', json.dumps(q, ensure_ascii=False)[:4000])
+          else:
+              print(json.dumps(d, ensure_ascii=False)[:30000])
+          "
       - name: Keep the review
         uses: actions/upload-artifact@v4
         with:
