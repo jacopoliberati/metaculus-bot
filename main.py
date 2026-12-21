@@ -388,13 +388,21 @@ class FallTemplateBot2026(ForecastBot):
     async def _free_news_research(self, question: MetaculusQuestion) -> str:
         """Ripiego gratuito: 2 query brevi scritte dal modello leggero + titoli da Google News RSS."""
         queries = []
+        is_numeric = isinstance(question, NumericQuestion)
+        n_q = 3 if is_numeric else 2
+        extra = (
+            "The third query must target the analyst consensus estimate or official forecast "
+            "for the exact figure asked (e.g. 'Nike Q2 EPS consensus estimate'). "
+            if is_numeric else ""
+        )
         try:
             q = await self.get_llm("parser", "llm").invoke(
-                "Write 2 short web news search queries (max 6 words each), one per line, "
-                "no numbering, no quotes, to find the latest news relevant to this forecasting question:\n"
+                "Write " + str(n_q) + " short web news search queries (max 6 words each), one per line, "
+                "no numbering, no quotes, to find the latest news relevant to this forecasting question. "
+                + extra + "Question:\n"
                 + question.question_text
             )
-            queries = [l.strip(' -"*') for l in q.splitlines() if l.strip()][:2]
+            queries = [l.strip(' -"*') for l in q.splitlines() if l.strip()][:n_q]
         except Exception as e:
             logger.warning("Query di ricerca non generate: %s", str(e)[:150])
         if not queries:
@@ -405,6 +413,9 @@ class FallTemplateBot2026(ForecastBot):
                 lines += await asyncio.to_thread(_google_news_rss, qq)
             except Exception as e:
                 logger.warning("Google News RSS non disponibile: %s", str(e)[:150])
+        if is_numeric:
+            hit = any(_re.search(r"consensus|estimate|forecast|expected", l, _re.I) for l in lines)
+            logger.info("Consenso analisti nei titoli: %s", "trovato" if hit else "non trovato")
         if not lines:
             return ""
         return "Recent news headlines (Google News RSS):\n" + "\n".join(dict.fromkeys(lines))
@@ -626,7 +637,7 @@ class FallTemplateBot2026(ForecastBot):
             (a) The time left until the outcome to the question is known.
             (b) The outcome if nothing changed.
             (c) The outcome if the current trend continued.
-            (d) The expectations of experts and markets.
+            (d) The expectations of experts and markets. If an analyst consensus estimate or official forecast exists for this exact figure, state it with its date and source, the spread between estimates, and how far actual results have typically differed from consensus; check units and the exact definition (e.g. GAAP vs adjusted). Center your distribution near it unless the news gives a specific reason not to. If no consensus value is explicitly given in the research, say so and do not invent one, nor its spread or historical errors.
             (e) A brief description of an unexpected scenario that results in a low outcome.
             (f) A brief description of an unexpected scenario that results in a high outcome.
 
