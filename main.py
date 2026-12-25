@@ -83,6 +83,44 @@ def _today_str() -> str:
     return _now().strftime("%Y-%m-%d")
 
 
+NUMERIC_SPREAD = float(os.getenv("NUMERIC_SPREAD") or 1.15)
+
+
+def _widen_percentiles(percentile_list, question):
+    """Allarga i percentili attorno alla mediana di NUMERIC_SPREAD (solo domande numeriche, non date)."""
+    try:
+        if NUMERIC_SPREAD == 1.0 or isinstance(question, DateQuestion) or len(percentile_list) < 2:
+            return percentile_list
+        pts = sorted(percentile_list, key=lambda p: p.percentile)
+        xs = [p.percentile for p in pts]
+        vs = [float(p.value) for p in pts]
+        med = vs[0]
+        for k in range(len(xs) - 1):
+            if xs[k] <= 0.5 <= xs[k + 1]:
+                t = (0.5 - xs[k]) / (xs[k + 1] - xs[k]) if xs[k + 1] != xs[k] else 0.0
+                med = vs[k] + t * (vs[k + 1] - vs[k])
+                break
+        lo = None if question.open_lower_bound else question.lower_bound
+        hi = None if question.open_upper_bound else question.upper_bound
+        out = []
+        prev = None
+        for p, v in zip(pts, vs):
+            nv = med + NUMERIC_SPREAD * (v - med)
+            if lo is not None:
+                nv = max(nv, lo)
+            if hi is not None:
+                nv = min(nv, hi)
+            if prev is not None and nv <= prev:
+                nv = prev + abs(prev) * 1e-6 + 1e-9
+            prev = nv
+            out.append(Percentile(percentile=p.percentile, value=nv))
+        logger.info("Percentili allargati x%.2f attorno alla mediana %.4g", NUMERIC_SPREAD, med)
+        return out
+    except Exception as e:
+        logger.warning("Allargamento percentili saltato: %s", str(e)[:150])
+        return percentile_list
+
+
 def _calibrate(p: float) -> float:
     import math
     p = max(0.01, min(0.99, p))
@@ -391,6 +429,8 @@ class FallTemplateBot2026(ForecastBot):
         is_numeric = isinstance(question, NumericQuestion)
         n_q = 3 if is_numeric else 2
         extra = (
+            "The second query must find the most recent published value of the exact quantity asked "
+            "(e.g. 'USD RUB official rate today', 'Turkey consumer confidence November'). "
             "The third query must target the analyst consensus estimate or official forecast "
             "for the exact figure asked (e.g. 'Nike Q2 EPS consensus estimate'). "
             if is_numeric else ""
@@ -634,6 +674,7 @@ class FallTemplateBot2026(ForecastBot):
 
             Before answering you write:
             (0) A reference class of similar past situations and its historical base rate or typical values (how often comparable events happened, or what values they took, in a comparable time window). Start from this base rate, then adjust for the specifics and the news.
+            (0b) The most recent known value of this exact quantity, with its date and source, taken from the background or the research. If none is given, say so explicitly and do not invent one. Unless there is strong specific evidence, keep the median close to this latest value (or to the analyst consensus, where one exists), and make the 10-90 range wide enough to cover the typical change of this quantity over the time left; widen it further if the latest value is unknown or stale.
             (a) The time left until the outcome to the question is known.
             (b) The outcome if nothing changed.
             (c) The outcome if the current trend continued.
@@ -686,6 +727,7 @@ class FallTemplateBot2026(ForecastBot):
             additional_instructions=parsing_instructions,
             num_validation_samples=self._structure_output_validation_samples,
         )
+        percentile_list = _widen_percentiles(percentile_list, question)
         prediction = NumericDistribution.from_question(percentile_list, question)
         logger.info(
             f"Forecasted URL {question.page_url} with prediction: {prediction.declared_percentiles}."
